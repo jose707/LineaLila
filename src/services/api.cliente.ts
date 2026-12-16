@@ -48,7 +48,7 @@ export async function consultarConSesion(url: string, opciones: RequestInit = {}
 
 const rutasPublicas = new Set([
   '/autenticacion/iniciar-sesion', '/autenticacion/registro', '/autenticacion/google',
-  '/autenticacion/verificar-telefono', '/autenticacion/recuperar-contrasena',
+  '/autenticacion/recuperar-contrasena',
   '/autenticacion/restablecer-contrasena', '/autenticacion/verificar-correo'
 ]);
 
@@ -89,7 +89,7 @@ class ApiCliente {
 
     try {
       const ruta = url.slice(this.baseURL.length).split('?')[0].replace(/^\/api/, '');
-      const publica = rutasPublicas.has(ruta) || ruta.startsWith('/autenticacion/comprobar-firebase/');
+      const publica = rutasPublicas.has(ruta);
       const consultar = publica ? fetch : consultarConSesion;
       const respuesta = await consultar(url, {
         ...opciones,

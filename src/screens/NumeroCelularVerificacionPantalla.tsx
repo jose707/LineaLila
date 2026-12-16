@@ -1,4 +1,6 @@
-// src/screens/GooglePhoneVerificacionPantalla.tsx
+import { obtenerEstadoEnvioOtp } from '../services/otpEnvioControl';
+import type { RaizPilaParametroLista } from '../navigation/AplicacionNavegador';
+// Verificación opcional del celular desde el perfil.
 import React, { useState as usarEstado, useRef as usarReferencia, useEffect as usarEfecto, useCallback as usarFuncionRetorno } from 'react';
 import {
   View as Vista,
@@ -9,6 +11,7 @@ import {
   ScrollView as DesplazableVista,
   ActivityIndicator as ActividadIndicador,
   Alert,
+  AppState,
   StatusBar as EstadoBar,
   Animated as Animado,
   KeyboardAvoidingView as KeyboardAvoidingVista,
@@ -146,30 +149,21 @@ const otpEstilos = EstiloHoja.create({
 // ─────────────────────────────────────────────────────────────
 // SCREEN
 // ─────────────────────────────────────────────────────────────
-type Propiedades = NativoPilaPantallaPropiedades<any, 'GooglePhoneVerification'>;
+type Propiedades = NativoPilaPantallaPropiedades<RaizPilaParametroLista, 'PhoneVerification'>;
 
-function GoogleTelefonoVerificacionPantalla({
-  navigation: navegacion,
-  route: ruta
-}: Propiedades) {
-  const { email: correo, firebaseUid, displayName: mostrarNombre, photoURL: fotoUrl } = ruta.params as {
-    email: string;
-    firebaseUid: string;
-    displayName: string;
-    photoURL?: string;
-  };
-
-  const { loginWithToken: ingresarConToken, showPhoneVerifiedToast: mostrarTelefonoVerificadoAviso,
-    mostrarCuentaDesactivadaAlIngresar } = usarAutenticacion();
+function NumeroCelularVerificacionPantalla({ navigation: navegacion }: Propiedades) {
+  const { user: usuario, refreshAuth: renovarSesion, updateUser: actualizarUsuario } = usarAutenticacion();
   const margenes = usarSeguraZonaMargenes();
 
-  const [telefonoFormateado, establecerTelefonoFormateado] = usarEstado('');
+  const [telefonoFormateado, establecerTelefonoFormateado] = usarEstado(() => formatearTelefonoBoliviano((usuario?.telefono ?? '').replace(/^\+591/, '')));
   const [cargando, establecerCargando] = usarEstado(false);
   const [cargandoAccion, establecerCargandoAccion] = usarEstado<'send' | 'verify' | 'resend' | null>(null);
   const [verificacionId, establecerVerificacionId] = usarEstado<string | null>(null);
   const [otpCodigo, establecerOtpCodigo] = usarEstado('');
   const [paso, establecerPaso] = usarEstado<'phone' | 'otp'>('phone');
-  const [reenviarTemporizador, establecerReenviarTemporizador] = usarEstado(0);
+  const [estadoEnvio, establecerEstadoEnvio] = usarEstado(obtenerEstadoEnvioOtp);
+  const reenviarTemporizador = estadoEnvio.segundosRestantes;
+  const envioNoDisponible = estadoEnvio.bloqueado || estadoEnvio.pendiente || reenviarTemporizador > 0;
   const [telefonoError, establecerTelefonoError] = usarEstado('');
   const verifyingOtpReferencia = usarReferencia(false);
   const otpCompletadoReferencia = usarReferencia(false);
@@ -196,15 +190,15 @@ function GoogleTelefonoVerificacionPantalla({
     });
   };
 
-  // Timer reenvío
+  const actualizarEstadoEnvio = () => establecerEstadoEnvio(obtenerEstadoEnvioOtp());
   usarEfecto(() => {
-    if (reenviarTemporizador <= 0) return;
-    const t = setInterval(
-      () => establecerReenviarTemporizador((p) => p <= 1 ? 0 : p - 1),
-      1000
-    );
-    return () => clearInterval(t);
-  }, [reenviarTemporizador]);
+    const actualizar = () => establecerEstadoEnvio(obtenerEstadoEnvioOtp());
+    const intervalo = setInterval(actualizar, 1000);
+    const suscripcion = AppState.addEventListener('change', estado => {
+      if (estado === 'active') actualizar();
+    });
+    return () => { clearInterval(intervalo); suscripcion.remove(); };
+  }, []);
 
   const formatearTemporizador = (s: number) =>
   `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -217,7 +211,7 @@ function GoogleTelefonoVerificacionPantalla({
   };
 
   const manejarEnviarOtp = async () => {
-    if (enviandoOtpReferencia.current) return;
+    if (enviandoOtpReferencia.current || cargando || envioNoDisponible) return;
     if (!esValidoBoliviano(telefonoFormateado)) {
       establecerTelefonoError('Ingresa un número boliviano válido.');
       return;
@@ -227,28 +221,19 @@ function GoogleTelefonoVerificacionPantalla({
     try {
       establecerCargando(true);
       establecerCargandoAccion('send');
-      const existe = await autenticacionServicio.comprobarTelefonoExistente(
-        error164,
-        firebaseUid,
-        correo
-      );
-      if (existe) {
-        establecerTelefonoError(
-          'Este número ya está registrado. Usa otro o inicia sesión.'
-        );
-        return;
-      }
       const forzarReenvio = ultimoSolicitadoTelefonoReferencia.current === error164;
       ultimoSolicitadoTelefonoReferencia.current = error164;
-      const nuevoVId = await firebaseServicio.enviarTelefonoOTP(error164, forzarReenvio);
+      const envio = firebaseServicio.enviarTelefonoOTP(error164, forzarReenvio);
+      actualizarEstadoEnvio();
+      const nuevoVId = await envio;
       establecerVerificacionId(nuevoVId);
       animarTransicion(() => {
         establecerPaso('otp');
-        establecerReenviarTemporizador(300);
       });
     } catch (error: any) {
       Alert.alert('Error', error.message || 'No se pudo enviar el código');
     } finally {
+      actualizarEstadoEnvio();
       enviandoOtpReferencia.current = false;
       establecerCargando(false);
       establecerCargandoAccion(null);
@@ -265,24 +250,17 @@ function GoogleTelefonoVerificacionPantalla({
     try {
       establecerCargando(true);
       establecerCargandoAccion('verify');
-      await firebaseServicio.verificarTelefonoOTP(verificacionId, otpCodigo);
-      const error164 = hastaError164(telefonoFormateado);
-      const respuesta = await autenticacionServicio.registrar({
-        email: correo,
-        phone: error164,
-        displayName: mostrarNombre,
-        firebaseUid,
-        photoURL: fotoUrl
-      });
+      const credencial = await firebaseServicio.verificarTelefonoOTP(verificacionId, otpCodigo);
+      if (!usuario?.id) throw new Error('Inicia sesión nuevamente.');
+      const resultado = await autenticacionServicio.verificarCelular(usuario.id, await credencial.user.getIdToken(true));
+      actualizarUsuario({ telefono: resultado.telefono, telefonoVerificado: true });
+      await renovarSesion();
       Keyboard.dismiss();
-      await ingresarConToken(respuesta.token, respuesta.user);
-      mostrarTelefonoVerificadoAviso();
       otpCompletadoReferencia.current = true;
+      Alert.alert('Número verificado', 'Tu número de celular se verificó correctamente.', [
+        { text: 'Continuar', onPress: () => navegacion.goBack() }
+      ]);
     } catch (error: any) {
-      if (mostrarCuentaDesactivadaAlIngresar(error)) {
-        await firebaseServicio.signOut().catch(() => {});
-        return;
-      }
       Alert.alert(
         'Código incorrecto',
         error.message || 'Verifica el código e intenta de nuevo'
@@ -293,23 +271,24 @@ function GoogleTelefonoVerificacionPantalla({
       establecerCargando(false);
       establecerCargandoAccion(null);
     }
-  }, [otpCodigo, cargando, verificacionId, telefonoFormateado, correo, mostrarNombre, firebaseUid, fotoUrl,
-    ingresarConToken, mostrarTelefonoVerificadoAviso, mostrarCuentaDesactivadaAlIngresar]);
+  }, [otpCodigo, cargando, verificacionId, usuario?.id, renovarSesion, actualizarUsuario, navegacion]);
 
   const manejarReenviarOtp = async () => {
-    if (reenviarTemporizador > 0 || enviandoOtpReferencia.current) return;
+    if (envioNoDisponible || cargando || enviandoOtpReferencia.current) return;
     enviandoOtpReferencia.current = true;
     try {
       establecerCargando(true);
       establecerCargandoAccion('resend');
       establecerOtpCodigo('');
       const error164 = hastaError164(telefonoFormateado);
-      const nuevoVId = await firebaseServicio.enviarTelefonoOTP(error164, true);
+      const envio = firebaseServicio.enviarTelefonoOTP(error164, true);
+      actualizarEstadoEnvio();
+      const nuevoVId = await envio;
       establecerVerificacionId(nuevoVId);
-      establecerReenviarTemporizador(300);
     } catch (error: any) {
       Alert.alert('Error', error.message || 'No se pudo reenviar el código');
     } finally {
+      actualizarEstadoEnvio();
       enviandoOtpReferencia.current = false;
       establecerCargando(false);
       establecerCargandoAccion(null);
@@ -322,7 +301,7 @@ function GoogleTelefonoVerificacionPantalla({
   }, [otpCodigo, manejarVerificarOtp]);
 
   const ctaInvalido = paso === 'phone' ?
-  !esValidoBoliviano(telefonoFormateado) :
+  !esValidoBoliviano(telefonoFormateado) || envioNoDisponible :
   otpCodigo.length !== 6;
   const ctaCargando = cargandoAccion === (paso === 'phone' ? 'send' : 'verify');
 
@@ -339,13 +318,13 @@ function GoogleTelefonoVerificacionPantalla({
       <Vista style={[estilos.header, { paddingTop: Math.max(margenes.top, 16) + 8 }]}>
         <PulsableOpacidad
           style={estilos.backBtn}
+          disabled={cargando}
           onPress={() =>
           paso === 'otp' ?
           animarTransicion(() => {
             establecerPaso('phone');
             establecerOtpCodigo('');
             establecerVerificacionId(null);
-            establecerReenviarTemporizador(0);
           }) :
           navegacion.goBack()
           }
@@ -412,7 +391,9 @@ function GoogleTelefonoVerificacionPantalla({
               </Vista>
 
               <Vista style={estilos.resendRow}>
-                {reenviarTemporizador > 0 ?
+                {estadoEnvio.bloqueado ?
+                <Texto style={estilos.resendTimer}>No podemos enviar otro código por ahora. Intenta más tarde.</Texto> :
+                reenviarTemporizador > 0 ?
               <Texto style={estilos.resendTimer}>
                     Reenviar en{' '}
                     <Texto style={estilos.resendTimerBold}>
@@ -422,7 +403,8 @@ function GoogleTelefonoVerificacionPantalla({
 
               <PulsableOpacidad
                 onPress={manejarReenviarOtp}
-                disabled={cargando}
+                disabled={cargando || envioNoDisponible}
+                accessibilityRole="button"
                 style={estilos.resendBtn}
                 activeOpacity={0.75}>
 
@@ -437,18 +419,22 @@ function GoogleTelefonoVerificacionPantalla({
                 establecerPaso('phone');
                 establecerOtpCodigo('');
                 establecerVerificacionId(null);
-                establecerReenviarTemporizador(0);
-              })}
+                  })}
               style={estilos.changeBtn}
               disabled={cargando}
               accessibilityRole="button">
 
-                <Texto style={estilos.changeBtnText}>Usar otro número</Texto>
+                <Texto style={estilos.changeBtnText}>Cambiar número</Texto>
               </PulsableOpacidad>
             </>
           }
         </Animado.View>
       </DesplazableVista>
+      {estadoEnvio.bloqueado && paso === 'phone' && (
+        <Texto style={[estilos.errorText, { paddingHorizontal: 24 }]} accessibilityRole="alert">
+          No podemos enviar otro código por ahora. Intenta más tarde.
+        </Texto>
+      )}
       <Vista style={[estilos.footer, { paddingBottom: Math.max(margenes.bottom, 12) + 12 }]}>
         <PulsableOpacidad
           style={[estilos.cta, ctaInvalido && !ctaCargando && estilos.ctaDisabled]}
@@ -459,13 +445,13 @@ function GoogleTelefonoVerificacionPantalla({
 
           {ctaCargando ?
           <ActividadIndicador color={D.white} size="small" /> :
-          <Texto style={[estilos.ctaText, ctaInvalido && estilos.ctaTextDisabled]}>{paso === 'phone' ? 'Enviar código' : 'Verificar'}</Texto>}
+          <Texto style={[estilos.ctaText, ctaInvalido && estilos.ctaTextDisabled]}>{paso === 'phone' ? reenviarTemporizador > 0 ? 'Enviar en ' + formatearTemporizador(reenviarTemporizador) : 'Enviar código' : 'Verificar'}</Texto>}
         </PulsableOpacidad>
-        {paso === 'phone' && <Texto style={estilos.footerNote}>Confirma tu celular para comenzar. Después de 10 viajes completados necesitarás verificar tu CI y realizar la prueba de vida.</Texto>}
+        {paso === 'phone' && <Texto style={estilos.footerNote}>Verifica tu número para mantener actualizados tus datos de contacto.</Texto>}
       </Vista>
     </KeyboardAvoidingVista>);
 
-}export { GoogleTelefonoVerificacionPantalla as default };
+}export { NumeroCelularVerificacionPantalla as default };
 
 const estilos = EstiloHoja.create({
   root: { flex: 1, backgroundColor: D.white },

@@ -327,6 +327,13 @@ export default function PerfilConductorPantalla() {
         </Vista>
 
         <Vista style={tarjeta}>
+          {!usuario?.telefonoVerificado && (
+            <PulsableOpacidad style={estilos.fila} onPress={() => navegacion.navigate('PhoneVerification')}
+              accessibilityRole="button">
+              <Texto style={[estilos.etiqueta, texto]}>Verificar número de celular</Texto>
+              <ChevronRight size={20} color={colorSecundario} strokeWidth={2.3} />
+            </PulsableOpacidad>
+          )}
           {accesosConductor.map(({ nombre, ruta, Icono }, indice) => (
             <PulsableOpacidad key={ruta}
               style={[estilos.fila, indice > 0 && estilos.separador, indice > 0 && esOscuro && estilos.separadorOscuro]}

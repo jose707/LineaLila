@@ -26,9 +26,6 @@ export interface AutenticacionContextoTipo {
   mensajeCuentaDesactivada: string | null;
   cerrarAvisoCuentaDesactivada: () => void;
   mostrarCuentaDesactivadaAlIngresar: (error: unknown) => boolean;
-  phoneVerifiedToastVisible: boolean;
-  showPhoneVerifiedToast: () => void;
-  hidePhoneVerifiedToast: () => void;
   registrationSuccessToastVisible: boolean;
   showRegistrationSuccessToast: () => void;
   hideRegistrationSuccessToast: () => void;
@@ -72,9 +69,6 @@ interface AutenticacionProviderPropiedades {
 const AutenticacionProvider: React.FC<AutenticacionProviderPropiedades> = ({ children: hijos }) => {
   const [usuario, establecerUsuario] = usarEstado<Usuario | null>(null);
   const [token, establecerToken] = usarEstado<string | null>(null);
-  const [telefonoVerificadoAvisoVisible, establecerTelefonoVerificadoAvisoVisible] = usarEstado(false);
-  const mostrarTelefonoVerificadoAviso = usarFuncionRetorno(() => establecerTelefonoVerificadoAvisoVisible(true), []);
-  const ocultarTelefonoVerificadoAviso = usarFuncionRetorno(() => establecerTelefonoVerificadoAvisoVisible(false), []);
   const [registroExitoAvisoVisible, establecerRegistroExitoAvisoVisible] = usarEstado(false);
   const mostrarRegistroExitoAviso = usarFuncionRetorno(() => establecerRegistroExitoAvisoVisible(true), []);
   const ocultarRegistroExitoAviso = usarFuncionRetorno(() => establecerRegistroExitoAvisoVisible(false), []);
@@ -111,7 +105,6 @@ const AutenticacionProvider: React.FC<AutenticacionProviderPropiedades> = ({ chi
     establecerUsuario(null);
     establecerToken(null);
     establecerEsConductorModo(false);
-    establecerTelefonoVerificadoAvisoVisible(false);
     establecerRegistroExitoAvisoVisible(false);
     AlmacenamientoAuxiliar.quitarElemento('activeRideState');
     socketServicio.desconectar();
@@ -365,9 +358,6 @@ const AutenticacionProvider: React.FC<AutenticacionProviderPropiedades> = ({ chi
     mensajeCuentaDesactivada,
     cerrarAvisoCuentaDesactivada,
     mostrarCuentaDesactivadaAlIngresar,
-    phoneVerifiedToastVisible: telefonoVerificadoAvisoVisible,
-    showPhoneVerifiedToast: mostrarTelefonoVerificadoAviso,
-    hidePhoneVerifiedToast: ocultarTelefonoVerificadoAviso,
     registrationSuccessToastVisible: registroExitoAvisoVisible,
     showRegistrationSuccessToast: mostrarRegistroExitoAviso,
     hideRegistrationSuccessToast: ocultarRegistroExitoAviso,

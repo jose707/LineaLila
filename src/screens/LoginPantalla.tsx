@@ -87,21 +87,9 @@ function IngresarPantalla({ navigation: navegacion }: IngresarPantallaPropiedade
       if (!firebaseUsuario.email)
       throw new Error('No se pudo obtener el correo de Google');
 
-      const existenteUsuarioComprobar = await autenticacionServicio.comprobarUsuarioFirebase(
-        firebaseUsuario.uid
+      const { token, user } = await autenticacionServicio.ingresarConGoogle(
+        await firebaseUsuario.getIdToken()
       );
-
-      if (existenteUsuarioComprobar.exists === false || existenteUsuarioComprobar.needsPhoneVerification === true) {
-        navegacion.navigate('GooglePhoneVerification', {
-          email: firebaseUsuario.email || '',
-          firebaseUid: firebaseUsuario.uid,
-          displayName: firebaseUsuario.displayName || '',
-          photoURL: firebaseUsuario.photoURL || ''
-        });
-        return;
-      }
-
-      const { token, user } = existenteUsuarioComprobar;
       if (!token || !user) throw new Error('No se pudo confirmar la sesión con Google.');
       await ingresarConToken(token, user);
     } catch (error: any) {

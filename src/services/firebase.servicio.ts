@@ -1,3 +1,4 @@
+import { iniciarEnvioOtp, registrarEsperaOtp, finalizarEnvioOtp, obtenerEstadoEnvioOtp } from './otpEnvioControl';
 import { consultarConSesion } from './api.cliente';
 import autenticacion from '@react-native-firebase/auth';
 import { FirebaseAuthTypes as FirebaseAutenticacionTipos } from '@react-native-firebase/auth';
@@ -11,32 +12,22 @@ const GOOGLE_WEB_CLIENTE_ID = '807854350071-3f5c1vk0ghju94qrrghaiiqaml8ss555.app
  * Send OTP to phone number
  */
 const enviarTelefonoOtp = async (telefonoNumero: string, forzarReenvio = false): Promise<string> => {
+  iniciarEnvioOtp();
   try {
-    console.log(`ðŸ“± Sending OTP to: ${telefonoNumero}`);
-
-    let esperaId: ReturnType<typeof setTimeout> | undefined;
-    const espera = new Promise<never>((_, rechazar) => {
-      esperaId = setTimeout(
-        () => rechazar(new Error('La solicitud del código tardó demasiado. Intenta de nuevo.')),
-        30000
-      );
-    });
-    const confirmacion = await Promise.race([
-    autenticacion().signInWithPhoneNumber(telefonoNumero, Plataforma.OS === 'android' && forzarReenvio),
-    espera]
-    ).finally(() => {
-      if (esperaId) clearTimeout(esperaId);
-    });
-    console.log('âœ… OTP sent successfully');
-
-    if (!confirmacion.verificationId) {
-      throw new Error('No verification ID received');
-    }
-
+    const confirmacion = await autenticacion().signInWithPhoneNumber(
+      telefonoNumero, Plataforma.OS === 'android' && forzarReenvio
+    );
+    if (!confirmacion.verificationId) throw new Error('No se recibió la identificación del código.');
+    registrarEsperaOtp();
     return confirmacion.verificationId;
   } catch (error: any) {
-    console.error('[Firebase] Error sending OTP:', error);
-    throw new Error(`Error sending OTP: ${error.message}`);
+    finalizarEnvioOtp(error);
+    const mensaje = obtenerEstadoEnvioOtp().bloqueado
+      ? 'No podemos enviar otro código por ahora. Intenta más tarde.'
+      : error.message || 'No se pudo enviar el código.';
+    throw Object.assign(new Error(mensaje), { code: error.code });
+  } finally {
+    finalizarEnvioOtp();
   }
 };
 
@@ -49,7 +40,13 @@ codigo: string)
 : Promise<FirebaseAutenticacionTipos.UserCredential> => {
   try {
     const credencial = autenticacion.PhoneAuthProvider.credential(verificacionId, codigo);
-    const usuarioCredencial = await autenticacion().signInWithCredential(credencial);
+    const usuario = autenticacion().currentUser;
+    if (!usuario) throw new Error('Inicia sesión nuevamente con Google.');
+    if (usuario.providerData.some(proveedor => proveedor.providerId === 'phone')) {
+      await usuario.updatePhoneNumber(credencial);
+      return { user: usuario };
+    }
+    const usuarioCredencial = await usuario.linkWithCredential(credencial);
 
     return usuarioCredencial;
   } catch (error: any) {
@@ -87,13 +84,13 @@ correo: string,
 contrasena: string)
 : Promise<FirebaseAutenticacionTipos.UserCredential> => {
   try {
-    console.log(`ðŸ“§ Logging in with email: ${correo}`);
+    console.log(`[Firebase] Logging in with email: ${correo}`);
 
     const usuarioCredencial = await autenticacion().signInWithEmailAndPassword(
       correo,
       contrasena
     );
-    console.log('âœ… Login successful');
+    console.log('[Firebase] Login successful');
 
     return usuarioCredencial;
   } catch (error: any) {
@@ -110,13 +107,13 @@ correo: string,
 contrasena: string)
 : Promise<FirebaseAutenticacionTipos.UserCredential> => {
   try {
-    console.log(`ðŸ“§ Creating user with email: ${correo}`);
+    console.log(`[Firebase] Creating user with email: ${correo}`);
 
     const usuarioCredencial = await autenticacion().createUserWithEmailAndPassword(
       correo,
       contrasena
     );
-    console.log('âœ… User created successfully');
+    console.log('[Firebase] User created successfully');
 
     return usuarioCredencial;
   } catch (error: any) {
@@ -187,7 +184,7 @@ const obtenerRealUsuario = (): FirebaseAutenticacionTipos.User | null => {
 const signoFuera = async (): Promise<void> => {
   try {
     await autenticacion().signOut();
-    console.log('âœ… Signed out successfully');
+    console.log('[Firebase] Signed out successfully');
   } catch (error: any) {
     console.error('[Firebase] Error signing out:', error);
     throw error;
@@ -223,7 +220,7 @@ const configurarAccesoGoogle = async (): Promise<void> => {
       forceCodeForRefreshToken: false,
       profileImageSize: 120
     });
-    console.log('âœ… Google Sign-In configured');
+    console.log('[Firebase] Google Sign-In configured');
   } catch (error: any) {
     console.error('[Firebase] Error configuring Google Sign-In:', error);
   }
@@ -245,29 +242,29 @@ async (): Promise<FirebaseAutenticacionTipos.UserCredential | null> => {
       });
     } catch {
       // Configuration might already exist, continue
-      console.log('â„¹ï¸ Google Sign-In already configured');
+      console.log('[Firebase] Google Sign-In already configured');
     }
 
     // Check if Google Play Services are available
     const tieneReproducirServicios = await GoogleIngresar.hasPlayServices({
       showPlayServicesUpdateDialog: true
     });
-    console.log(`ðŸ“± Google Play Services available: ${tieneReproducirServicios}`);
+    console.log(`[Firebase] Google Play Services available: ${tieneReproducirServicios}`);
 
     // Ensure activity is ready - wait a bit before attempting sign in
-    console.log('â³ Esperar a que el activity estÃ© listo...');
+    console.log('[Firebase] Esperar a que el activity esté listo...');
     await new Promise((resolver) => setTimeout(() => resolver(null), 800));
 
     // Try to get current user first to validate activity
     try {
       const realUsuario = await GoogleIngresar.getCurrentUser();
       if (realUsuario) {
-        console.log('â„¹ï¸ Already signed in, signing out first');
+        console.log('[Firebase] Already signed in, signing out first');
         await GoogleIngresar.signOut();
       }
     } catch {
       // User not signed in, continue
-      console.log('â„¹ï¸ No previous user session');
+      console.log('[Firebase] No previous user session');
     }
 
     // Sign in with Google with retry logic built-in
@@ -277,10 +274,10 @@ async (): Promise<FirebaseAutenticacionTipos.UserCredential | null> => {
 
     while (reintentos < maximoReintentos) {
       try {
-        console.log(`ðŸ” Google Sign-In attempt ${reintentos + 1}/${maximoReintentos}`);
+        console.log(`[Firebase] Google Sign-In attempt ${reintentos + 1}/${maximoReintentos}`);
         signoEnResultado = await GoogleIngresar.signIn();
         if (isCancelledResponse(signoEnResultado)) return null;
-        console.log('âœ… Google Sign-In user retrieved');
+        console.log('[Firebase] Google Sign-In user retrieved');
         break;
       } catch (signoEnError: any) {
         const errorMensaje = signoEnError?.message || String(signoEnError);
@@ -293,7 +290,7 @@ async (): Promise<FirebaseAutenticacionTipos.UserCredential | null> => {
           reintentos++;
           if (reintentos < maximoReintentos) {
             console.log(
-              `â³ Activity no disponible, reintentando en 1 segundo... (${reintentos}/${maximoReintentos})`
+              `[Firebase] Activity no disponible, reintentando en 1 segundo... (${reintentos}/${maximoReintentos})`
             );
             await new Promise((resolver) =>
             setTimeout(() => resolver(null), 1000)
@@ -324,9 +321,9 @@ async (): Promise<FirebaseAutenticacionTipos.UserCredential | null> => {
     signoEnResultado?.photo ||
     null;
 
-    console.log(`ðŸ“§ Extracted Email: "${usuarioCorreo}"`);
-    console.log(`ðŸ‘¤ Extracted Name: "${usuarioNombre}"`);
-    console.log(`ðŸ–¼ï¸  Extracted Photo: "${usuarioFoto ? 'YES' : 'NO'}"`);
+    console.log(`[Firebase] Extracted Email: "${usuarioCorreo}"`);
+    console.log(`[Firebase] Extracted Name: "${usuarioNombre}"`);
+    console.log(`[Firebase] Extracted Photo: "${usuarioFoto ? 'YES' : 'NO'}"`);
 
     if (!usuarioCorreo) {
       console.error(
@@ -336,11 +333,11 @@ async (): Promise<FirebaseAutenticacionTipos.UserCredential | null> => {
       throw new Error('No se pudo obtener el correo de Google');
     }
 
-    console.log(`âœ… Google Sign-In: ${usuarioNombre} (${usuarioCorreo})`);
+    console.log(`[Firebase] Google Sign-In: ${usuarioNombre} (${usuarioCorreo})`);
 
     // Get the ID token from Google
     const tokens: any = await GoogleIngresar.getTokens();
-    console.log('âœ… Google tokens retrieved');
+    console.log('[Firebase] Google tokens retrieved');
 
     const idToken = tokens?.idToken;
 
@@ -352,7 +349,7 @@ async (): Promise<FirebaseAutenticacionTipos.UserCredential | null> => {
       throw new Error('No se pudo obtener el ID token de Google');
     }
 
-    console.log('ðŸ” Creating Firebase credential...');
+    console.log('[Firebase] Creating Firebase credential...');
 
     // Create Firebase credential with the Google ID token
     const googleCredencial = autenticacion.GoogleAuthProvider.credential(idToken);
@@ -375,10 +372,10 @@ async (): Promise<FirebaseAutenticacionTipos.UserCredential | null> => {
       }
     }
 
-    console.log('âœ… Google Sign-In successful');
-    console.log(`ðŸ“§ Firebase UID: ${usuarioCredencial.user.uid}`);
-    console.log(`ðŸ“§ User Email: ${usuarioCorreo}`);
-    console.log(`ðŸ“§ User Name: ${usuarioNombre}`);
+    console.log('[Firebase] Google Sign-In successful');
+    console.log(`[Firebase] Firebase UID: ${usuarioCredencial.user.uid}`);
+    console.log(`[Firebase] User Email: ${usuarioCorreo}`);
+    console.log(`[Firebase] User Name: ${usuarioNombre}`);
 
     // Store the original Google email and name since Firebase might have created a temporary one
     return {

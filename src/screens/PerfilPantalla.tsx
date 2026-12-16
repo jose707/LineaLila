@@ -86,7 +86,7 @@ const PerfilPantalla = () => {
   const [perfil, establecerPerfil] = usarEstado<UsuarioPerfil>({
     nombre: 'Usuario',
     correo: 'usuario@email.com',
-    telefono: '+591 7123456',
+    telefono: '',
     calificacion: 5.0
   });
 
@@ -112,7 +112,7 @@ const PerfilPantalla = () => {
         ...anterior,
         nombre: usuario?.nombre ?? anterior.nombre,
         correo: usuario?.correo ?? anterior.correo,
-        telefono: usuario?.telefono ?? anterior.telefono,
+        telefono: usuario?.telefono ?? '',
         calificacion: calculadoCalificacion
       }));
     }
@@ -354,6 +354,13 @@ const PerfilPantalla = () => {
           </PulsableOpacidad>
         </Vista>
 
+        {!usuario?.telefonoVerificado && (
+          <PulsableOpacidad style={estilos.menuItemNew} onPress={() => navegacion.navigate('PhoneVerification')}
+            accessibilityRole="button">
+            <Texto style={estilos.menuItemTextNew}>Verificar número de celular</Texto>
+            <ChevronDerecha size={20} color={Colores.textTertiary} />
+          </PulsableOpacidad>
+        )}
         {/* AYUDA Y SOPORTE */}
         {usuario?.estadoVerificacionIdentidad !== 'verificado' && !usuario?.recordarVerificacionIdentidad &&
           !usuario?.verificacionIdentidadRequerida && (

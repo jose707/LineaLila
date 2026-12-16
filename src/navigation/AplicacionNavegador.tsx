@@ -1,3 +1,4 @@
+import NumeroCelularVerificacionPantalla from '../screens/NumeroCelularVerificacionPantalla';
 import ConductorGuiaPantalla from '../screens/ConductorGuiaPantalla';
 import { CrearViajeSolicitud } from '../types/api';
 import { RapidaAsignacionRespuesta as RapidoAsignacionRespuesta } from "../types/rapidaAsignacion";
@@ -113,6 +114,7 @@ export type RaizPilaParametroLista = {
   };
   // Screens del cliente/conductor
   Profile: undefined;
+  PhoneVerification: undefined;
   ConductorSuspendido: undefined;
   ProfileDetail: undefined;
   PerfilConductorPantalla: undefined;
@@ -248,7 +250,9 @@ const AplicacionNavegador = ({ role: rol }: AplicacionNavegadorPropiedades) => {
           options={{ animation: 'slide_from_right' }} />
       )}
 
-      <Pila.Screen name="QuickAssignment" component={RapidoAsignacionPantalla} options={{ title: 'Asignación rápida', headerBackVisible: false, gestureEnabled: false }} />
+      <Pila.Screen name="PhoneVerification" component={NumeroCelularVerificacionPantalla}
+        options={{ animation: 'slide_from_right' }} />
+      <Pila.Screen name="QuickAssignment"  component={RapidoAsignacionPantalla} options={{ title: 'Asignación rápida', headerBackVisible: false, gestureEnabled: false }} />
       {rol === 'conductor' ? (
         <Pila.Screen name="DriverActiveRide" component={ConductorViajeActivoPantalla}
           options={{ animation: 'slide_from_right' }} />

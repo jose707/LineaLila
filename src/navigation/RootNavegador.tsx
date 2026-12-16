@@ -13,7 +13,6 @@ const RaizNavegador = () => {
   const {
     isLoading: esCargando, isAuthenticated: esAuthenticated, role: rol, isDriverMode: esConductorModo,
     mensajeCuentaDesactivada, cerrarAvisoCuentaDesactivada,
-    phoneVerifiedToastVisible: telefonoVerificadoAvisoVisible, hidePhoneVerifiedToast: ocultarTelefonoVerificadoAviso,
     registrationSuccessToastVisible: registroExitoAvisoVisible, hideRegistrationSuccessToast: ocultarRegistroExitoAviso
   } = usarAutenticacion();
 
@@ -53,13 +52,6 @@ const RaizNavegador = () => {
           backgroundColor="#16A34A"
           duration={4000}
           onHide={() => establecerBienvenidaVisible(false)} />
-        <Toast
-          visible={telefonoVerificadoAvisoVisible}
-          message="Se verificó tu número de celular"
-          backgroundColor="#16A34A"
-          duration={4000}
-          onHide={ocultarTelefonoVerificadoAviso} />
-
         <Toast
           visible={registroExitoAvisoVisible}
           message={'Registro exitoso\nBienvenido a Línea Lila'}

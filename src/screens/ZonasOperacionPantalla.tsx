@@ -89,8 +89,8 @@ export default function ZonasOperacionPantalla() {
     for (const { clave, nombre } of tarifas) {
       const texto = borrador[clave].trim().replace(',', '.');
       const valor = texto === '' ? null : Number(texto);
-      if (valor !== null && (!/^(?:\d+|\d*\.\d+)$/.test(texto) || !Number.isFinite(valor) || valor <= 0)) {
-        establecerError(nombre + ' debe ser mayor que cero o quedar vacía para usar la tarifa global.');
+      if (valor !== null && (!/^(?:\d+|\d*\.\d+)$/.test(texto) || !Number.isFinite(valor) || (clave === 'tarifa_minuto' ? valor < 0 : valor <= 0))) {
+        establecerError(nombre + (clave === 'tarifa_minuto' ? ' debe ser cero o mayor, o quedar vacía para usar la tarifa global.' : ' debe ser mayor que cero o quedar vacía para usar la tarifa global.'));
         return;
       }
       if (valor !== zona[clave]) {

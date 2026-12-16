@@ -5,7 +5,6 @@ import IngresarPantalla from "../screens/LoginPantalla";
 import OlvidadaContrasenaPantalla from "../screens/ForgotPasswordPantalla";
 import ConductorRegistroPantalla from "../screens/ConductorRegistrationPantalla";
 import CorreoIngresarPantalla from "../screens/EmailLoginPantalla";
-import GoogleTelefonoVerificacionPantalla from "../screens/GooglePhoneVerificacionPantalla";
 import { Usuario } from "../types/modelos";
 
 export type AutenticacionPilaParametroLista = {
@@ -13,11 +12,6 @@ export type AutenticacionPilaParametroLista = {
   ForgotPassword: undefined;
   DriverRegistration: {user?: Usuario;};
   EmailLogin: undefined;
-  GooglePhoneVerification: {
-    email: string;
-    firebaseUid: string;
-    displayName: string;
-  };
   RoleSelection: {user?: any;};
 };
 
@@ -37,14 +31,6 @@ function AutenticacionNavegador() {
         options={{
           animation: 'slide_from_right'
         }} />
-
-      <Pila.Screen
-        name="GooglePhoneVerification"
-        component={GoogleTelefonoVerificacionPantalla}
-        options={{
-          animation: 'slide_from_right'
-        }} />
-
 
       <Pila.Screen
         name="ForgotPassword"
